@@ -6,6 +6,20 @@ import os
 import subprocess
 
 
+# ---------- Checks ----------
+
+def missing_file_error(path):
+    """Return a clear error if the file does not exist, else None.
+
+    Tools return this text instead of raising, so the agent sees the cause.
+    """
+    if os.path.isfile(path):
+        return None
+    return ("Error: file not found: " + path + ". "
+            "Paths are relative to the root of the repository, "
+            "for example bugs/compile_error/main.c.")
+
+
 # ---------- Sandbox ----------
 
 SANDBOX_IMAGE = "c-sandbox"
@@ -37,6 +51,9 @@ def compile_c(path: str) -> str:
     Args:
         path: path of the .c file to compile
     """
+    error = missing_file_error(path)
+    if error:
+        return error
     name = os.path.basename(path)
     r = sandbox_run(path, "gcc -Wall -Wextra -o /tmp/a.out " + name)
     if r.returncode == 0:
@@ -50,6 +67,9 @@ def run_test(path: str) -> str:
     Args:
         path: path of the .c file to test
     """
+    error = missing_file_error(path)
+    if error:
+        return error
     result = compile_c(path)
     if result != "Compilation succeeded.":
         return "TEST FAILED: compilation error\n" + result
@@ -75,6 +95,9 @@ def read_file(path: str) -> str:
     Args:
         path: path of the file to read
     """
+    error = missing_file_error(path)
+    if error:
+        return error
     with open(path) as f:
         lines = f.read().split("\n")
     return "\n".join(str(i) + ": " + line for i, line in enumerate(lines, start=1))
@@ -91,6 +114,9 @@ def replace_line(path: str, line: int, new_content: str) -> str:
     # Guard: the agent may only modify .c files, never the expected output
     if not path.endswith(".c"):
         return "Error: you can only modify .c files."
+    error = missing_file_error(path)
+    if error:
+        return error
     line = int(line)
     with open(path) as f:
         lines = f.read().split("\n")

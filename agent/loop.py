@@ -3,7 +3,10 @@
 The LLM runs with Ollama. The tools live in the MCP server (mcp_server.py):
 this agent connects to it, asks which tools exist, and calls them.
 Run from the root of the repository:
-    MODEL=llama3.1:8b python agent/loop.py
+    MODEL=llama3.1:8b python agent/loop.py bugs/logic_sum/main.c
+The last line is machine readable, for the benchmark:
+    RESULT: PASSED steps=4
+The exit code is 0 if the test passes, 1 otherwise.
 """
 import asyncio
 import json
@@ -17,7 +20,8 @@ from mcp import Client, StdioServerParameters
 # Model can be changed without editing the code: MODEL=llama3.1:8b python agent/loop.py
 MODEL = os.environ.get("MODEL", "llama3.2:3b")
 MAX_STEPS = 8
-TARGET = "bugs/compile_error/main.c"
+# File to fix: first command line argument, or the default bug
+TARGET = sys.argv[1] if len(sys.argv) > 1 else "bugs/compile_error/main.c"
 SERVER = StdioServerParameters(command=sys.executable, args=["agent/mcp_server.py"])
 
 
@@ -66,11 +70,48 @@ async def run_tool(client, schemas, name, args):
     return text
 
 
+def lenient_string(raw):
+    """Decode a JSON string value that may contain unescaped quotes."""
+    escaped = re.sub(r'(?<!\\)"', '\\"', raw)
+    try:
+        return json.loads('"' + escaped + '"')
+    except json.JSONDecodeError:
+        return raw
+
+
+def lenient_tool_call(text):
+    """Read a tool call whose JSON is invalid, for example because the C code
+    in a value has unescaped quotes: printf("%d\\n", x).
+
+    A string value ends at the quote that is followed by another field
+    ("key":) or by the end of the object, so inner quotes are kept.
+    """
+    name = re.search(r'"name"\s*:\s*"(\w+)"', text)
+    if name is None:
+        return None
+    start = re.search(r'"(?:parameters|arguments)"\s*:\s*\{', text)
+    if start is None:
+        return None
+    body = text[start.end():]
+    args = {}
+    pattern = re.compile(
+        r'"(\w+)"\s*:\s*(?:"(.*?)"(?=\s*(?:,\s*"\w+"\s*:|\}))|(-?\d+))', re.S)
+    for m in pattern.finditer(body):
+        key, string_value, number_value = m.groups()
+        if string_value is not None:
+            args[key] = lenient_string(string_value)
+        else:
+            args[key] = int(number_value)
+    if not args:
+        return None
+    return (name.group(1), args)
+
+
 def parse_text_tool_call(text):
     """Look for a tool call written as JSON inside a text answer.
 
-    Return (name, args) if a valid call is found,
-    ("", None) if a call is found but its JSON is invalid,
+    Return (name, args) if a call can be read,
+    ("", None) if a call is found but cannot be read at all,
     None if there is no call in the text.
     """
     match = re.search(r'\{\s*"name"', text)
@@ -79,7 +120,9 @@ def parse_text_tool_call(text):
     try:
         obj, _ = json.JSONDecoder().raw_decode(text[match.start():])
     except json.JSONDecodeError:
-        return ("", None)
+        # Invalid JSON: try a tolerant reading before giving up
+        call = lenient_tool_call(text[match.start():])
+        return call if call is not None else ("", None)
     name = obj.get("name", "")
     args = obj.get("parameters", obj.get("arguments"))
     if not isinstance(name, str) or not isinstance(args, dict):
@@ -110,7 +153,9 @@ async def main():
             {"role": "user", "content": "Fix " + TARGET + " so that its test passes."},
         ]
 
+        steps_used = 0
         for step in range(1, MAX_STEPS + 1):
+            steps_used = step
             r = ollama.chat(model=MODEL, messages=messages, tools=tools)
             messages.append(r.message)
             text = r.message.content or ""
@@ -127,6 +172,7 @@ async def main():
                     status = await run_tool(client, schemas, "run_test", {"path": TARGET})
                     if status == "TEST PASSED":
                         print("Agent stopped:", text)
+                        steps_used = step - 1   # this answer was not an action
                         break
                     # The agent wants to stop but the test fails: push it back to work
                     print("Agent tried to stop, but:", status.splitlines()[0])
@@ -150,5 +196,9 @@ async def main():
         final = await run_tool(client, schemas, "run_test", {"path": TARGET})
         print("Final check:", final)
 
+        passed = final == "TEST PASSED"
+        print("RESULT:", "PASSED" if passed else "FAILED", "steps=" + str(steps_used))
+        return passed
 
-asyncio.run(main())
+
+sys.exit(0 if asyncio.run(main()) else 1)

@@ -43,6 +43,14 @@ def sandbox_run(path, command):
         capture_output=True, text=True, timeout=60)
 
 
+# Exit codes of a program killed by a signal (128 + signal number)
+CRASHES = {
+    134: "abort, SIGABRT",
+    136: "floating point exception, SIGFPE, for example a division by zero",
+    139: "segmentation fault, SIGSEGV, for example a NULL or invalid pointer",
+}
+
+
 # ---------- Tools ----------
 
 def compile_c(path: str) -> str:
@@ -83,7 +91,13 @@ def run_test(path: str) -> str:
     name = os.path.basename(path)
     r = sandbox_run(path, "gcc -o /tmp/a.out " + name + " && timeout 10 /tmp/a.out")
     if r.returncode == 124:
-        return "TEST FAILED: the program ran for more than 10 seconds"
+        return ("TEST FAILED: the program ran for more than 10 seconds"
+                + ", expected " + repr(expected))
+    if r.returncode in CRASHES:
+        # The program was killed by a signal: say which one, the agent needs it
+        return ("TEST FAILED: the program crashed (" + CRASHES[r.returncode] + ")"
+                + ", expected " + repr(expected)
+                + ", output before the crash: " + repr(r.stdout))
     if r.stdout == expected:
         return "TEST PASSED"
     return "TEST FAILED: expected " + repr(expected) + ", got " + repr(r.stdout)

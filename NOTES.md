@@ -91,3 +91,31 @@ Problems found and fixed:
 
 Success rate: 4/4 (100%). Average steps: 4.75.
 Same reliability as before MCP.
+
+
+## Week 3: first benchmark bugs
+
+Bugs: compile_typo, compile_paren, crash_div_zero, crash_null, logic_sum.
+
+Tooling problems found and fixed (they made the measure wrong):
+- Fixes containing quotes, like printf("%d\n", x), were written as invalid
+  JSON in the text and ignored. compile_error passed only because its fix
+  had no quotes. Fix: tolerant reading of invalid JSON tool calls.
+- When the program crashed, run_test did not give the expected output,
+  so the agent could not find the right value. Fix: crash and timeout
+  messages now include the expected output.
+- Rule: every bug must be solvable with the information the agent receives.
+
+First pass (1 run each, llama3.1:8b):
+- compile_typo: PASSED, 5 steps
+- compile_paren: PASSED, 5 steps
+- crash_div_zero: FAILED
+- crash_null: FAILED
+- logic_sum: FAILED
+
+Agent weaknesses seen (to improve after the full benchmark):
+- It fixes the symptom (the line that crashes) instead of the cause
+  (the line that sets the wrong value).
+- It puts several lines in replace_line and overwrites other code.
+- 8 steps is too few when it needs to reason and makes one mistake.
+- It always loses the indentation of the lines it replaces.

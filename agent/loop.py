@@ -200,11 +200,13 @@ async def main():
                 "a wrong value, not on the line that crashes: fix the wrong value. "
                 "Never hide an error with extra checks. "
                 "The expected output tells you the correct result. "
+                "Keep your answers short: at most one sentence, then the tool call. "
                 "Stop only when the result is TEST PASSED."},
             {"role": "user", "content": "Fix " + TARGET + " so that its test passes."},
         ]
 
         steps_used = 0
+        last_call = None   # to detect the same call repeated with no change
         for step in range(1, MAX_STEPS + 1):
             steps_used = step
             r = ollama.chat(model=MODEL, messages=messages, tools=tools,
@@ -243,6 +245,17 @@ async def main():
                 output = await run_tool(client, schemas, name, args)
                 print("    result:", output[:150])
                 messages.append({"role": "tool", "content": output, "tool_name": name})
+
+                # Same call as the previous one, and the code did not change:
+                # the result cannot be different, so tell the agent to act
+                call = (name, json.dumps(args, sort_keys=True))
+                if call == last_call and name != "replace_text":
+                    print("    (same call repeated: agent told to change the code)")
+                    messages.append({"role": "user", "content":
+                        "You already called " + name + " with the same arguments and "
+                        "the code did not change, so the result is the same. "
+                        "Change the code now with replace_text."})
+                last_call = call
 
         # Independent check: the test decides, not the LLM
         final = await run_tool(client, schemas, "run_test", {"path": TARGET})

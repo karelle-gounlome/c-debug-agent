@@ -142,3 +142,29 @@ Fix: answers limited to 1024 tokens, logs kept on timeout,
 MCP server stopped on timeout.
 
 Main lesson: the first problem is wasted steps, not reasoning.
+
+
+## Week 4: improvements and final measure
+
+Group 1 (repair common argument mistakes, 12 steps): 17/30 -> 20/30 (1 run).
+Group 2 (replace_text instead of replace_line, reasoning hints): 23/30 (1 run).
+- The model often wrote the right fix on the WRONG LINE NUMBER.
+  LLMs count lines badly. Editing by content (old -> new) fixed it,
+  like real coding agents do. Indentation is now kept.
+Repeated calls: the agent ran run_test 5 times without changing the code,
+with long text answers (15 min per run). Fix: detect repeated calls,
+ask for short answers. Runs went from 10-15 min to under 1 min.
+
+Final measure (30 bugs x 3 runs, llama3.1:8b):
+
+| Family        | Passed | Rate |
+|---------------|--------|------|
+| compile       | 23/27  | 85%  |
+| logic         | 28/36  | 77%  |
+| crash/memory  | 13/27  | 48%  |
+| TOTAL         | 64/90  | 71%  |
+
+16 bugs always fixed, 11 sometimes, 3 never
+(compile_missing_brace, crash_null_field, mem_double_free).
+Main weakness: crashes, where the line that crashes is not the wrong line.
+Lesson: one run per bug is not enough (76% with 1 run, 71% with 3 runs).

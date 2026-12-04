@@ -119,3 +119,26 @@ Agent weaknesses seen (to improve after the full benchmark):
 - It puts several lines in replace_line and overwrites other code.
 - 8 steps is too few when it needs to reason and makes one mistake.
 - It always loses the indentation of the lines it replaces.
+
+
+## Week 3: full benchmark (30 bugs, 1 run each, llama3.1:8b)
+
+| Family        | Passed | Rate |
+|---------------|--------|------|
+| compile       | 5/9    | 55%  |
+| crash/memory  | 4/9    | 44%  |
+| logic         | 8/12   | 66%  |
+| TOTAL         | 17/30  | 56%  |
+
+Failure analysis (13 failed bugs):
+- wrong arguments: 9 bugs
+- file not found (missing bugs/ in the path): 5 bugs
+- program crashed (cause vs symptom): 5 bugs
+- agent tried to stop: 2 bugs
+- invalid JSON: 0 (the tolerant reading works)
+
+compile_missing_brace blocked for 15 minutes (endless generation).
+Fix: answers limited to 1024 tokens, logs kept on timeout,
+MCP server stopped on timeout.
+
+Main lesson: the first problem is wasted steps, not reasoning.

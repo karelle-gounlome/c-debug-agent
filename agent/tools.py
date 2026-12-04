@@ -2,7 +2,9 @@
 
 Shared by the MCP server (mcp_server.py). Plain functions, no LLM here.
 """
+import difflib
 import os
+import re
 import subprocess
 
 
@@ -117,13 +119,29 @@ def read_file(path: str) -> str:
     return "\n".join(str(i) + ": " + line for i, line in enumerate(lines, start=1))
 
 
-def replace_line(path: str, line: int, new_content: str) -> str:
-    """Replace one line of a .c file. Lines are numbered from 1.
+def strip_line_numbers(text):
+    """Remove '6: ' prefixes copied from read_file by mistake."""
+    return "\n".join(re.sub(r"^\s*\d+: ?", "", l) for l in text.split("\n"))
+
+
+def show_lines(text, first, last):
+    """Lines first..last (numbered from 1), as read_file shows them."""
+    lines = text.split("\n")
+    first = max(first, 1)
+    last = min(last, len(lines))
+    return "\n".join(str(i) + ": " + lines[i - 1] for i in range(first, last + 1))
+
+
+def replace_text(path: str, old: str, new: str) -> str:
+    """Replace a piece of code in a .c file. 'old' must appear exactly once.
+
+    Copy 'old' exactly from read_file, WITHOUT the line numbers.
+    It can be a whole line or only a part of a line, like 'i < 10'.
 
     Args:
         path: path of the .c file to modify
-        line: number of the line to replace (the first line is 1)
-        new_content: new content of the line, without the line number
+        old: the exact code to replace, copied from the file
+        new: the code to put in its place
     """
     # Guard: the agent may only modify .c files, never the expected output
     if not path.endswith(".c"):
@@ -131,12 +149,33 @@ def replace_line(path: str, line: int, new_content: str) -> str:
     error = missing_file_error(path)
     if error:
         return error
-    line = int(line)
+    if old == "":
+        return "Error: old is empty. Copy the code to replace from read_file."
     with open(path) as f:
-        lines = f.read().split("\n")
-    if line < 1 or line > len(lines):
-        return "Error: line must be between 1 and " + str(len(lines)) + "."
-    lines[line - 1] = new_content
+        text = f.read()
+
+    if text.count(old) == 0:
+        # A frequent mistake: the line numbers of read_file were copied too
+        stripped = strip_line_numbers(old)
+        if stripped and text.count(stripped) > 0:
+            old, new = stripped, strip_line_numbers(new)
+
+    count = text.count(old)
+    if count == 0:
+        close = difflib.get_close_matches(old.strip(), [l.strip() for l in text.split("\n")], n=1)
+        hint = " The closest line is: " + close[0] if close else ""
+        return ("Error: old was not found in the file. Copy it exactly from "
+                "read_file, without the line numbers." + hint)
+    if count > 1:
+        return ("Error: old appears " + str(count) + " times. "
+                "Include more of the line so that it appears only once.")
+
+    position = text.index(old)
+    text = text.replace(old, new, 1)
     with open(path, "w") as f:
-        f.write("\n".join(lines))
-    return "Line " + str(line) + " replaced."
+        f.write(text)
+
+    # Show the changed lines, so the agent sees the result at once
+    line = text.count("\n", 0, position) + 1
+    last = line + new.count("\n")
+    return "Replaced. The code is now:\n" + show_lines(text, line - 1, last + 1)

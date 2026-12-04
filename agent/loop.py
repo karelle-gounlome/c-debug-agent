@@ -49,9 +49,10 @@ def result_text(result):
 # Names the model often uses instead of the real argument names
 ARG_ALIASES = {
     "path": ["file", "filename", "file_path", "filepath"],
-    "line": ["line_number", "line_no", "lineno", "line_num", "i", "n"],
-    "new_content": ["content", "new_line", "new_code", "code", "text",
-                    "new_text", "replacement", "line_content"],
+    "old": ["old_text", "old_code", "old_line", "old_content", "search",
+            "find", "original"],
+    "new": ["new_text", "new_code", "new_line", "new_content", "content",
+            "replacement", "replace", "code", "text"],
 }
 
 
@@ -189,11 +190,16 @@ async def main():
             {"role": "system", "content":
                 "You are an agent that fixes C programs. "
                 "Do one action at a time. Method: "
-                "1) run_test to see the error and its line number, "
-                "2) read_file to see the code with line numbers, "
-                "3) replace_line to fix only the wrong line, "
+                "1) run_test to see the error and the expected output, "
+                "2) read_file to see the code, "
+                "3) replace_text: copy the wrong code exactly as 'old' "
+                "and give the fixed code as 'new', "
                 "4) run_test again. "
                 "Make the smallest possible fix. Never remove existing functionality. "
+                "When the program crashes, the bug is often on the line that sets "
+                "a wrong value, not on the line that crashes: fix the wrong value. "
+                "Never hide an error with extra checks. "
+                "The expected output tells you the correct result. "
                 "Stop only when the result is TEST PASSED."},
             {"role": "user", "content": "Fix " + TARGET + " so that its test passes."},
         ]
@@ -228,7 +234,7 @@ async def main():
                                 "Use a real tool call instead of text.")
                     else:
                         hint = ("The test still fails. Do not answer with text. "
-                                "Call one of the tools: run_test, read_file, replace_line.")
+                                "Call one of the tools: run_test, read_file, replace_text.")
                     messages.append({"role": "user", "content": hint})
                     continue
 

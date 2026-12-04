@@ -6,11 +6,11 @@ and use the tools. Run from the root of the repository:
 """
 from mcp.server.mcpserver import MCPServer
 
-from tools import compile_c, read_file, replace_line, run_test
+from tools import compile_c, read_file, replace_text, run_test
 
 server = MCPServer("c-debug-tools")
 
-for fn in [compile_c, run_test, read_file, replace_line]:
+for fn in [compile_c, run_test, read_file, replace_text]:
     server.add_tool(fn)
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ from mcp import Client, StdioServerParameters
 # Model can be changed without editing the code: MODEL=llama3.1:8b python agent/loop.py
 MODEL = os.environ.get("MODEL", "llama3.2:3b")
 MAX_STEPS = 8
+# Longest answer of the model; stops endless generations that block a run
+MAX_ANSWER_TOKENS = 1024
 # File to fix: first command line argument, or the default bug
 TARGET = sys.argv[1] if len(sys.argv) > 1 else "bugs/compile_error/main.c"
 SERVER = StdioServerParameters(command=sys.executable, args=["agent/mcp_server.py"])
@@ -156,7 +158,8 @@ async def main():
         steps_used = 0
         for step in range(1, MAX_STEPS + 1):
             steps_used = step
-            r = ollama.chat(model=MODEL, messages=messages, tools=tools)
+            r = ollama.chat(model=MODEL, messages=messages, tools=tools,
+                            options={"num_predict": MAX_ANSWER_TOKENS})
             messages.append(r.message)
             text = r.message.content or ""
 

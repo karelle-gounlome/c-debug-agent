@@ -12,12 +12,14 @@ Results go to results/<date>_<time>/: one log per run and results.csv.
 import argparse
 import csv
 import os
+import signal
 import subprocess
 import sys
 import time
 
 BUGS_DIR = "bugs"
-TIMEOUT = 15 * 60  # seconds for one run of the agent
+# Seconds for one run of the agent (can be changed: BENCH_TIMEOUT=300 python ...)
+TIMEOUT = int(os.environ.get("BENCH_TIMEOUT", 15 * 60))
 
 FAMILIES = {
     "compile": "compile",
@@ -45,12 +47,16 @@ def run_agent(bug, log_path):
     """Run the agent on one bug. Return (result, steps, seconds)."""
     target = os.path.join(BUGS_DIR, bug, "main.c")
     start = time.time()
+    # -u: no output buffering, so the log is complete even if the run is stopped.
+    # New session: on timeout, we can stop the agent AND the MCP server it started.
+    proc = subprocess.Popen([sys.executable, "-u", "agent/loop.py", target],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, start_new_session=True)
     try:
-        r = subprocess.run([sys.executable, "agent/loop.py", target],
-                           capture_output=True, text=True, timeout=TIMEOUT)
-        output = r.stdout + r.stderr
-    except subprocess.TimeoutExpired as e:
-        output = (e.stdout or "") if isinstance(e.stdout, str) else ""
+        output, _ = proc.communicate(timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        output, _ = proc.communicate()
         output += "\nBENCH: the agent ran for more than " + str(TIMEOUT) + " seconds"
     seconds = round(time.time() - start)
 

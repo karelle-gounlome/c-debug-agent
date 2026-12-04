@@ -19,7 +19,7 @@ from mcp import Client, StdioServerParameters
 
 # Model can be changed without editing the code: MODEL=llama3.1:8b python agent/loop.py
 MODEL = os.environ.get("MODEL", "llama3.2:3b")
-MAX_STEPS = 8
+MAX_STEPS = 12
 # Longest answer of the model; stops endless generations that block a run
 MAX_ANSWER_TOKENS = 1024
 # File to fix: first command line argument, or the default bug
@@ -46,10 +46,53 @@ def result_text(result):
     return "\n".join(part.text for part in result.content if hasattr(part, "text"))
 
 
+# Names the model often uses instead of the real argument names
+ARG_ALIASES = {
+    "path": ["file", "filename", "file_path", "filepath"],
+    "line": ["line_number", "line_no", "lineno", "line_num", "i", "n"],
+    "new_content": ["content", "new_line", "new_code", "code", "text",
+                    "new_text", "replacement", "line_content"],
+}
+
+
+def normalize_args(schema, args):
+    """Repair common mistakes in the arguments, to save the agent a step.
+
+    - an alias (content, line_number...) is renamed to the real name;
+    - a missing path is the file the agent works on (there is only one);
+    - a path without the bugs/ prefix is completed.
+    Return (args, notes): the repaired arguments and what was changed.
+    """
+    expected = schema.get("properties", {})
+    args = dict(args)
+    notes = []
+    for real, aliases in ARG_ALIASES.items():
+        if real not in expected or real in args:
+            continue
+        for alias in aliases:
+            if alias in args:
+                args[real] = args.pop(alias)
+                notes.append(alias + " -> " + real)
+                break
+    if "path" in expected:
+        if "path" not in args:
+            args["path"] = TARGET
+            notes.append("path added")
+        elif not os.path.isfile(str(args["path"])):
+            fixed = os.path.join("bugs", str(args["path"]))
+            if os.path.isfile(fixed):
+                args["path"] = fixed
+                notes.append("path -> " + fixed)
+    return args, notes
+
+
 async def run_tool(client, schemas, name, args):
     """Call a tool on the MCP server. Any error is returned as text, never raised."""
     if name not in schemas:
         return "Unknown tool: " + name + ". Available tools: " + ", ".join(schemas) + "."
+    args, notes = normalize_args(schemas[name], args)
+    if notes:
+        print("    (arguments repaired: " + ", ".join(notes) + ")")
     try:
         result = await client.call_tool(name, args)
     except Exception as e:

@@ -39,7 +39,7 @@ The details of every experiment are in [NOTES.md](NOTES.md).
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     LLM["LLM<br/>llama3.1:8b (Ollama)"] -- "tool calls" --> Agent["Agent loop<br/>agent/loop.py"]
     Agent -- "conversation + tool results" --> LLM
     Agent -- "MCP (stdio)" --> Server["MCP server<br/>agent/mcp_server.py"]

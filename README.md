@@ -158,3 +158,10 @@ NOTES.md           journal of every experiment
 ## License
 
 MIT
+
+## Demo
+
+The agent fixes a classic C bug (strings compared with `==` instead of
+`strcmp`) in 4 steps: test, read, fix, test.
+
+[![Demo of the agent](https://asciinema.org/a/eNaOaLK7rkwMpeca.svg)](https://asciinema.org/a/eNaOaLK7rkwMpeca)
